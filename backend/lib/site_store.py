@@ -8,8 +8,9 @@ store); the website build reads it with a read-only key. The bucket is never pub
   <prefix>/briefings.json   {"generated_at": ..., "briefings": [ <lib.publish.public_briefing>, ... ]}
 
 This is exactly the payload GET /api/publish/briefings returns, so the website parser is unchanged.
-The storage endpoint, region and credentials are the ones configured for Backups (Settings ->
-Backups); only the bucket name and prefix differ. Config lives in desk_config.site_store.
+It has its own connection settings (endpoint, access key ID, secret). Any of those left blank fall
+back to the ones configured for Backups, so one shared key also works. The secret is encrypted at rest.
+Config lives in desk_config.site_store.
 """
 
 import asyncio
@@ -19,7 +20,7 @@ import re
 from datetime import datetime, timezone
 from typing import Any, Dict
 
-from lib import backup
+from lib import backup, config_secrets
 from lib.db import db
 from lib.publish import public_briefing
 
@@ -27,7 +28,12 @@ logger = logging.getLogger(__name__)
 
 _KEY = {"key": "singleton"}
 OBJECT_NAME = "briefings.json"
-DEFAULTS: Dict[str, Any] = {"enabled": False, "bucket": "", "prefix": "briefings"}
+DEFAULTS: Dict[str, Any] = {
+    "enabled": False, "bucket": "", "prefix": "briefings",
+    "endpoint_url": "", "region": "",
+    "access_key_id": "", "secret_access_key": "",  # the two keys are stored encrypted
+}
+_SECRETS = ("access_key_id", "secret_access_key")
 _BUCKET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{2,62}$")
 _lock = asyncio.Lock()
 
@@ -40,15 +46,27 @@ async def _raw() -> Dict[str, Any]:
 
 
 async def get_config() -> Dict[str, Any]:
+    """Effective own config; the two keys come back decrypted (server-side use only)."""
     raw = await _raw()
-    return {**DEFAULTS, **{k: v for k, v in raw.items() if k in DEFAULTS}}
+    cfg = {**DEFAULTS, **{k: v for k, v in raw.items() if k in DEFAULTS}}
+    for k in _SECRETS:
+        cfg[k] = config_secrets.dec(raw.get(k, ""))
+    return cfg
 
 
 async def storage_config() -> Dict[str, Any]:
-    """Backup connection settings (endpoint, region, keys) pointed at the publish bucket."""
+    """The connection to use: this panel's own values, falling back to Backups for anything blank."""
     b = await backup.get_config()
     c = await get_config()
-    return {**b, "bucket": c["bucket"], "prefix": c["prefix"]}
+    out = {**b, "bucket": c["bucket"], "prefix": c["prefix"]}
+    for k in ("endpoint_url", "region", "access_key_id", "secret_access_key"):
+        if c[k]:
+            out[k] = c[k]
+    if c["endpoint_url"] and not c["region"]:
+        out["region"] = ""  # let the client pick (R2 -> auto) instead of inheriting Backups' region
+    if c["endpoint_url"]:
+        out["addressing_style"] = "path"
+    return out
 
 
 def configured(storage: Dict[str, Any]) -> bool:
@@ -61,6 +79,13 @@ def object_key(prefix: str) -> str:
 
 def validate_patch(patch: Dict[str, Any]) -> Dict[str, Any]:
     out: Dict[str, Any] = {}
+    if "endpoint_url" in patch:
+        ep = str(patch["endpoint_url"] or "").strip().rstrip("/")
+        if ep and not re.match(r"^https?://[^\s/]+$", ep):
+            raise ValueError("Endpoint must be a full URL such as https://<account>.r2.cloudflarestorage.com")
+        out["endpoint_url"] = ep
+    if "region" in patch:
+        out["region"] = str(patch["region"] or "").strip()
     if "enabled" in patch:
         out["enabled"] = bool(patch["enabled"])
     if "bucket" in patch:
@@ -77,7 +102,15 @@ def validate_patch(patch: Dict[str, Any]) -> Dict[str, Any]:
 
 
 async def save_config(patch: Dict[str, Any]) -> None:
-    sets = {f"site_store.{k}": v for k, v in validate_patch(patch).items()}
+    """Persist a validated patch. Blank key fields are ignored (keep what's saved)."""
+    sets = {
+        f"site_store.{k}": v
+        for k, v in validate_patch({k: v for k, v in patch.items() if k not in _SECRETS}).items()
+    }
+    for k in _SECRETS:
+        val = str(patch.get(k) or "").strip()
+        if val:
+            sets[f"site_store.{k}"] = config_secrets.enc(val)
     if sets:
         await db.desk_config.update_one(_KEY, {"$set": sets}, upsert=True)
 
@@ -86,8 +119,13 @@ async def public_config() -> Dict[str, Any]:
     c = await get_config()
     st = await storage_config()
     raw = await _raw()
+    own = bool(c["access_key_id"] and c["secret_access_key"])
     return {
-        **c,
+        **{k: v for k, v in c.items() if k not in _SECRETS},
+        "access_key_id_mask": config_secrets.mask(c["access_key_id"]),
+        "secret_access_key_set": bool(c["secret_access_key"]),
+        "using_backup_keys": not own and bool(st["access_key_id"] and st["secret_access_key"]),
+        "endpoint_effective": st["endpoint_url"],
         "credentials_ready": bool(st["access_key_id"] and st["secret_access_key"]),
         "configured": configured(st),
         "object_key": object_key(c["prefix"]),
@@ -133,7 +171,7 @@ async def publish_all(trigger: str = "manual") -> Dict[str, Any]:
     }
     storage = await storage_config()
     if not configured(storage):
-        result["error"] = "Website storage isn't set up yet: add the bucket here and the keys under Backups."
+        result["error"] = "Website storage isn't set up yet: add the bucket, endpoint and keys in Settings."
         await _record(result)
         return result
     async with _lock:
@@ -168,7 +206,7 @@ def _test_sync(storage: Dict[str, Any]) -> Dict[str, Any]:
 async def test_connection() -> Dict[str, Any]:
     storage = await storage_config()
     if not configured(storage):
-        return {"ok": False, "message": "Enter the bucket here and the storage keys under Backups first."}
+        return {"ok": False, "message": "Enter the bucket, endpoint and keys first, then save."}
     try:
         return await asyncio.to_thread(_test_sync, storage)
     except Exception as exc:

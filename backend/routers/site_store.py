@@ -14,6 +14,10 @@ class ConfigPatch(BaseModel):
     enabled: Optional[bool] = None
     bucket: Optional[str] = None
     prefix: Optional[str] = None
+    endpoint_url: Optional[str] = None
+    region: Optional[str] = None
+    access_key_id: Optional[str] = None
+    secret_access_key: Optional[str] = None
 
 
 @router.get("/site-store/config")

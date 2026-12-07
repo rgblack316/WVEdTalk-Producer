@@ -23,6 +23,9 @@ export default function SitePublishPanel() {
   const [enabled, setEnabled] = useState(false);
   const [bucket, setBucket] = useState("");
   const [prefix, setPrefix] = useState("briefings");
+  const [endpoint, setEndpoint] = useState("");
+  const [accessKey, setAccessKey] = useState("");
+  const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState("");
 
   useEffect(() => {
@@ -30,6 +33,7 @@ export default function SitePublishPanel() {
     setEnabled(data.enabled);
     setBucket(data.bucket);
     setPrefix(data.prefix);
+    setEndpoint(data.endpoint_url);
   }, [data]);
 
   if (!isAdmin || !data) return null;
@@ -47,7 +51,12 @@ export default function SitePublishPanel() {
 
   const save = () =>
     run("save", async () => {
-      await apiPost("/site-store/config", { enabled, bucket, prefix });
+      const body: Record<string, unknown> = { enabled, bucket, prefix, endpoint_url: endpoint };
+      if (accessKey.trim()) body.access_key_id = accessKey.trim();
+      if (secret.trim()) body.secret_access_key = secret.trim();
+      await apiPost("/site-store/config", body);
+      setAccessKey("");
+      setSecret("");
       await refetch();
       toast.success("Website storage settings saved");
     });
@@ -71,12 +80,18 @@ export default function SitePublishPanel() {
       <p className="mt-1 text-sm text-muted-foreground">
         After each run the desk uploads the public briefings (stories, sources and trends only) to a{" "}
         <strong>private</strong> bucket, and the website build reads them from there, so the public site never
-        needs to reach this server. It uses the storage connection and keys from Backups above; only the bucket
-        is different. Keep this bucket separate from your backups and make sure it is not public.
+        needs to reach this server. Use a bucket that is separate from your backups and is not public.
+        Enter this bucket's own connection below, or leave the endpoint and keys blank to reuse the ones saved
+        under Backups.
       </p>
+      {data.using_backup_keys && (
+        <p className="mt-3 rounded-sm border border-border bg-muted/40 p-2 text-sm" data-testid="site-store-using-backup">
+          Currently using the endpoint and keys saved under Backups. Enter keys below to use separate ones.
+        </p>
+      )}
       {!data.credentials_ready && (
         <p className="mt-3 rounded-sm border border-amber-500/40 bg-amber-500/10 p-2 text-sm">
-          Save the storage endpoint and keys under Backups first. This reuses them.
+          Enter the endpoint and an access key + secret below, then save.
         </p>
       )}
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -90,6 +105,41 @@ export default function SitePublishPanel() {
           <span className="block text-xs text-muted-foreground">
             Written to <code>{prefix ? `${prefix.replace(/^\/+|\/+$/g, "")}/` : ""}briefings.json</code>
           </span>
+        </label>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <label className="block space-y-1 sm:col-span-2">
+          <span className="text-xs tracking-wide text-muted-foreground uppercase">Endpoint</span>
+          <Input
+            value={endpoint}
+            onChange={(e) => setEndpoint(e.target.value)}
+            placeholder="https://<ACCOUNT_ID>.r2.cloudflarestorage.com"
+            data-testid="site-store-endpoint"
+          />
+          <span className="block text-xs text-muted-foreground">
+            Cloudflare R2: your account's S3 endpoint (Cloudflare dashboard → R2 → API). Blank = use Backups'.
+          </span>
+        </label>
+        <label className="block space-y-1">
+          <span className="text-xs tracking-wide text-muted-foreground uppercase">Access key ID</span>
+          <Input
+            value={accessKey}
+            onChange={(e) => setAccessKey(e.target.value)}
+            placeholder={data.access_key_id_mask || "Paste the key ID"}
+            autoComplete="off"
+            data-testid="site-store-access-key"
+          />
+        </label>
+        <label className="block space-y-1">
+          <span className="text-xs tracking-wide text-muted-foreground uppercase">Secret access key</span>
+          <Input
+            type="password"
+            value={secret}
+            onChange={(e) => setSecret(e.target.value)}
+            placeholder={data.secret_access_key_set ? "•••••••• (saved; leave blank to keep)" : "Paste the secret"}
+            autoComplete="new-password"
+            data-testid="site-store-secret"
+          />
         </label>
       </div>
       <label className="mt-3 flex items-center gap-2 text-sm">

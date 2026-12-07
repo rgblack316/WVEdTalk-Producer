@@ -441,6 +441,12 @@ export interface SiteStoreConfig {
   enabled: boolean;
   bucket: string;
   prefix: string;
+  endpoint_url: string;
+  region: string;
+  access_key_id_mask: string;
+  secret_access_key_set: boolean;
+  using_backup_keys: boolean;
+  endpoint_effective: string;
   credentials_ready: boolean;
   configured: boolean;
   object_key: string;

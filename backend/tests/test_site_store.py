@@ -160,3 +160,73 @@ def test_publish_all_success_records_count(fake_db, monkeypatch):
     monkeypatch.setattr(site_store, "_record", rec)
     res = asyncio.run(site_store.publish_all("scheduled"))
     assert res["ok"] and res["count"] == 2 and res["size"] > 0
+
+
+def _with(monkeypatch, own, backup_cfg):
+    async def raw():
+        return own
+
+    async def bk():
+        return {**backup.DEFAULTS, **backup_cfg}
+
+    monkeypatch.setattr(site_store, "_raw", raw)
+    monkeypatch.setattr(backup, "get_config", bk)
+
+
+def test_own_keys_and_endpoint_take_priority(monkeypatch):
+    from lib import config_secrets
+
+    _with(
+        monkeypatch,
+        {"bucket": "wvedtalk-briefings", "endpoint_url": "https://acct.r2.cloudflarestorage.com",
+         "access_key_id": config_secrets.enc("OWNKEY"), "secret_access_key": config_secrets.enc("OWNSECRET")},
+        {"endpoint_url": "https://other.example.com", "access_key_id": "BK", "secret_access_key": "BS", "region": "us-west-2"},
+    )
+    st = asyncio.run(site_store.storage_config())
+    assert (st["access_key_id"], st["secret_access_key"]) == ("OWNKEY", "OWNSECRET")
+    assert st["endpoint_url"] == "https://acct.r2.cloudflarestorage.com"
+    assert st["region"] == "" and st["addressing_style"] == "path"  # not inherited from Backups
+    assert st["bucket"] == "wvedtalk-briefings"
+
+
+def test_blank_own_values_fall_back_to_backup_connection(monkeypatch):
+    _with(
+        monkeypatch,
+        {"bucket": "wvedtalk-briefings"},
+        {"endpoint_url": "https://acct.r2.cloudflarestorage.com", "access_key_id": "BK", "secret_access_key": "BS", "region": "auto"},
+    )
+    st = asyncio.run(site_store.storage_config())
+    assert (st["access_key_id"], st["secret_access_key"], st["endpoint_url"]) == ("BK", "BS", "https://acct.r2.cloudflarestorage.com")
+    pc = asyncio.run(site_store.public_config())
+    assert pc["using_backup_keys"] is True and pc["credentials_ready"] is True
+
+
+def test_public_config_never_returns_the_secret(monkeypatch):
+    from lib import config_secrets
+
+    _with(monkeypatch, {"bucket": "wvedtalk-briefings", "access_key_id": config_secrets.enc("AKIAEXAMPLE1234"),
+                        "secret_access_key": config_secrets.enc("SUPERSECRETVALUE")}, {})
+    pc = asyncio.run(site_store.public_config())
+    assert "SUPERSECRETVALUE" not in json.dumps(pc) and "AKIAEXAMPLE1234" not in json.dumps(pc)
+    assert pc["access_key_id_mask"].endswith("1234") and pc["secret_access_key_set"] is True
+    assert pc["using_backup_keys"] is False
+
+
+def test_save_encrypts_keys_and_ignores_blanks(monkeypatch):
+    calls = []
+
+    class _Cfg:
+        async def update_one(self, q, u, upsert=False):
+            calls.append(u["$set"])
+
+    monkeypatch.setattr(site_store.db, "desk_config", _Cfg(), raising=False)
+    asyncio.run(site_store.save_config({"bucket": "wvedtalk-briefings", "access_key_id": " AKIA1 ", "secret_access_key": ""}))
+    sets = calls[0]
+    assert sets["site_store.bucket"] == "wvedtalk-briefings"
+    assert sets["site_store.access_key_id"] != "AKIA1" and "site_store.secret_access_key" not in sets
+
+
+def test_endpoint_validation():
+    assert site_store.validate_patch({"endpoint_url": "https://a.r2.cloudflarestorage.com/"}) == {"endpoint_url": "https://a.r2.cloudflarestorage.com"}
+    with pytest.raises(ValueError):
+        site_store.validate_patch({"endpoint_url": "ftp://nope"})
