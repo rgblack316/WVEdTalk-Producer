@@ -436,3 +436,13 @@ export interface RemoteBackup {
   size: number;
   at: string;
 }
+
+export interface SiteStoreConfig {
+  enabled: boolean;
+  bucket: string;
+  prefix: string;
+  credentials_ready: boolean;
+  configured: boolean;
+  object_key: string;
+  last: { at: string; ok: boolean; count?: number; size?: number; error?: string; trigger?: string } | null;
+}

@@ -637,9 +637,21 @@ async def _publish_site_safe(briefing: Briefing) -> None:
     "view on the web" link works on arrival; a timeout alerts admins and the emails still send
     (they carry the full briefing inline). Never fails the run."""
     try:
-        from lib import config_secrets, email_digest, site_publish
+        from lib import config_secrets, email_digest, site_publish, site_store
 
-        if briefing.status != "complete" or not (await config_secrets.get_deploy_hook()).strip():
+        if briefing.status != "complete":
+            return
+        # Private website storage first (when enabled): the site build reads the briefings from
+        # there, so the deploy hook must only fire once the new data is uploaded.
+        if (await site_store.get_config())["enabled"]:
+            _run_status.message = "Uploading the briefings for the website…"
+            up = await site_store.publish_if_enabled("scheduled")
+            if not up.get("ok"):
+                detail = str(up.get("error") or "Uploading the briefings for the website failed.")
+                logger.error("website storage upload for %s: %s", briefing.date, detail)
+                await email_digest.send_site_publish_alert(label=briefing.date, detail=detail)
+                return
+        if not (await config_secrets.get_deploy_hook()).strip():
             return
         wait = False
         if await config_secrets.digests_enabled():

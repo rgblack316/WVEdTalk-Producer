@@ -204,10 +204,10 @@ async def list_backups() -> List[Dict[str, Any]]:
     return await asyncio.to_thread(_list_sync, cfg)
 
 
-def _friendly(exc: Exception) -> str:
+def _friendly(exc: Exception, what: str = "backup") -> str:
     """A short, safe message for the UI. The full exception is logged server-side only, so provider
     error bodies, request IDs or stack details are never returned to the browser."""
-    logger.warning("backup storage error: %s", exc)
+    logger.warning("%s storage error: %s", what, exc)
     msg = str(exc)
     for needle, text in (
         ("InvalidAccessKeyId", "The access key ID isn't recognized by that provider."),
@@ -222,7 +222,7 @@ def _friendly(exc: Exception) -> str:
     code = (getattr(exc, "response", None) or {}).get("Error", {}).get("Code") if hasattr(exc, "response") else None
     if code and re.fullmatch(r"[A-Za-z0-9_.-]{1,40}", str(code)):
         return f"The storage service returned an error ({code})."
-    return "The backup storage request failed. Check the settings and try again (details are in the server log)."
+    return f"The {what} storage request failed. Check the settings and try again (details are in the server log)."
 
 
 def _test_sync(cfg: Dict[str, Any]) -> Dict[str, Any]:

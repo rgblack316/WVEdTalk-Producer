@@ -29,6 +29,7 @@ from routers.submissions import router as submissions_router
 from routers.data_io import router as data_io_router
 from routers.version import router as version_router
 from routers.backups import router as backups_router
+from routers.site_store import router as site_store_router
 from lib.backup import scheduler_loop as backup_scheduler_loop
 
 
@@ -71,6 +72,7 @@ api_router.include_router(episodes_router, dependencies=_guard)
 api_router.include_router(submissions_router, dependencies=_guard)
 api_router.include_router(users_router, dependencies=[Depends(require_admin)])
 api_router.include_router(backups_router, dependencies=[Depends(require_admin)])  # S3-compatible backups, admin-only
+api_router.include_router(site_store_router, dependencies=[Depends(require_admin)])  # private website briefing storage, admin-only
 api_router.include_router(data_io_router, dependencies=[Depends(require_admin)])  # full DB export/import, admin-only
 
 # Include the router in the main app
