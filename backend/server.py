@@ -30,6 +30,8 @@ from routers.data_io import router as data_io_router
 from routers.version import router as version_router
 from routers.backups import router as backups_router
 from routers.site_store import router as site_store_router
+from routers.intake import router as intake_router
+from lib.intake import scheduler_loop as intake_scheduler_loop
 from lib.backup import scheduler_loop as backup_scheduler_loop
 
 
@@ -39,9 +41,11 @@ async def lifespan(app: FastAPI):
     app.state.index_task = asyncio.create_task(ensure_indexes())  # background: a big index build must not block boot
     app.state.scheduler_task = asyncio.create_task(scheduler_loop())  # daily edition (gated by runs_enabled)
     app.state.weekly_task = asyncio.create_task(weekly_scheduler_loop())  # Friday 2:00 PM ET WVEdTalk episode
+    app.state.intake_task = asyncio.create_task(intake_scheduler_loop())  # public sign-up/tip/unsubscribe queue (D1)
     app.state.backup_task = asyncio.create_task(backup_scheduler_loop())  # S3 backups (gated by Settings → Backups)
     yield
     app.state.backup_task.cancel()
+    app.state.intake_task.cancel()
     app.state.scheduler_task.cancel()
     app.state.weekly_task.cancel()
     client.close()
@@ -72,6 +76,7 @@ api_router.include_router(episodes_router, dependencies=_guard)
 api_router.include_router(submissions_router, dependencies=_guard)
 api_router.include_router(users_router, dependencies=[Depends(require_admin)])
 api_router.include_router(backups_router, dependencies=[Depends(require_admin)])  # S3-compatible backups, admin-only
+api_router.include_router(intake_router, dependencies=[Depends(require_admin)])  # D1 intake queue settings, admin-only
 api_router.include_router(site_store_router, dependencies=[Depends(require_admin)])  # private website briefing storage, admin-only
 api_router.include_router(data_io_router, dependencies=[Depends(require_admin)])  # full DB export/import, admin-only
 

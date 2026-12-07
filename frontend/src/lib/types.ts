@@ -452,3 +452,13 @@ export interface SiteStoreConfig {
   object_key: string;
   last: { at: string; ok: boolean; count?: number; size?: number; error?: string; trigger?: string } | null;
 }
+
+export interface IntakeConfig {
+  enabled: boolean;
+  account_id: string;
+  account_id_effective: string;
+  database_id: string;
+  api_token_set: boolean;
+  ready: boolean;
+  last: { at: string; ok: boolean; imported?: number; ignored?: number; waiting?: number; error?: string; trigger?: string } | null;
+}

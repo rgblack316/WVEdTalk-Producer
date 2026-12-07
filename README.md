@@ -74,6 +74,15 @@ publishing to the public website.
 - **CAPTCHA** — Cloudflare Turnstile on the public submission form (optional; honeypot-only
   fallback when keys are absent).
 
+### Website sign-ups, story tips and unsubscribes (D1 queue)
+
+The public website queues these in a Cloudflare D1 table (see the website README for setup). In
+**Settings → Website sign-ups and story tips**, enter the account ID (blank = the one in your R2
+endpoint), the D1 database ID and an API token with **Account · D1 · Edit**, tick the checkbox and
+save. The desk then polls once a minute using outbound calls only; nothing needs to reach this server
+from the internet. Unsubscribe tokens are verified here. Use **Test connection** to confirm the
+table exists.
+
 ## Project layout
 
 ```
