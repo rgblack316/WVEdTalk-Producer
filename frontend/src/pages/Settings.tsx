@@ -6,6 +6,7 @@ import DeskLayout from "@/components/DeskLayout";
 import IntegrationsPanel from "@/components/IntegrationsPanel";
 import SelfUpdatePanel from "@/components/SelfUpdatePanel";
 import BackupsPanel from "@/components/BackupsPanel";
+import SitePublishPanel from "@/components/SitePublishPanel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -463,6 +464,7 @@ export default function Settings() {
         <h2 className="font-heading text-3xl font-bold tracking-tight">Desk settings</h2>
         <IntegrationsPanel />
         <BackupsPanel />
+        <SitePublishPanel />
         <SelfUpdatePanel />
         <p className="mt-2 text-sm text-muted-foreground">
           Manage who receives the morning email digest and which topics or counties the desk should

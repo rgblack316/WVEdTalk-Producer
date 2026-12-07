@@ -112,7 +112,13 @@ async def rotate_publish_token(_admin=Depends(auth.require_admin)):
 
 @router.post("/settings/integrations/test-site-hook")
 async def test_site_hook(_admin=Depends(auth.require_admin)):
-    """Fire the website deploy hook once (also works as a manual 'rebuild the website now')."""
+    """Fire the website deploy hook once (also works as a manual 'rebuild the website now').
+    When private website storage is enabled the briefings are uploaded first, so the rebuild sees them."""
+    from lib import site_store
+
+    up = await site_store.publish_if_enabled("manual")
+    if not up.get("ok"):
+        return {"ok": False, "error": up.get("error") or "Uploading the briefings for the website failed."}
     return await site_publish.trigger_deploy()
 
 
