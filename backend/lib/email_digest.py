@@ -25,17 +25,26 @@ logger = logging.getLogger(__name__)
 EMAIL_FROM_NAME = os.environ.get("EMAIL_FROM_NAME", "WV Education News Desk")
 EMAIL_REPLY_TO = os.environ.get("EMAIL_REPLY_TO")  # optional default Reply-To
 APP_URL = os.environ.get("APP_URL", "http://localhost").rstrip("/")
+# Public website base (Settings → Integrations → site_url). Assets and links that recipients' mail
+# clients must load from the open internet (the logo, the unsubscribe page) use this; links to the
+# dashboard itself keep using APP_URL, which may be a private tailnet address.
+SITE_BASE = ""
+
+
+def _site_base() -> str:
+    return SITE_BASE or APP_URL
 
 
 async def _resolve_base() -> str:
     """Refresh the module base URL from Settings → Integrations (public_url) before building any
     email, so links/assets use the public https URL (required by the G3 gate) rather than a local
     http://localhost that the gate — correctly — rejects."""
-    global APP_URL
+    global APP_URL, SITE_BASE
     from lib import config_secrets
     base = await config_secrets.get_public_url()
     if base:
         APP_URL = base.rstrip("/")
+    SITE_BASE = (await config_secrets.get_site_url()).rstrip("/")
     return APP_URL
 
 async def _web_url(briefing) -> str:
@@ -168,7 +177,7 @@ def _digest_html(briefing, unsubscribe_url: Optional[str] = None) -> str:
     return (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
         'style="max-width:640px;margin:0 auto;background:#fbfaf5"><tr><td style="padding:28px 24px">'
-        f'<div style="text-align:center;margin-bottom:18px"><img src="{APP_URL}/wvedtalk-logo.png" alt="WVEdTalk News Desk" width="150" style="width:150px;height:auto;display:inline-block"/></div>'
+        f'<div style="text-align:center;margin-bottom:18px"><img src="{_site_base()}/wvedtalk-logo.png" alt="WVEdTalk News Desk" width="150" style="width:150px;height:auto;display:inline-block"/></div>'
         '<div style="font-family:Georgia,serif;font-size:24px;font-weight:bold;color:#16305e">'
         'WVEdTalk News Desk</div>'
         f'<div style="font-family:Arial,sans-serif;font-size:12px;letter-spacing:.14em;'
@@ -315,7 +324,7 @@ def _full_digest_html(briefing, web_url: str, unsubscribe_url: Optional[str] = N
     return (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
         'style="max-width:640px;margin:0 auto;background:#fbfaf5"><tr><td style="padding:28px 24px">'
-        f'<div style="text-align:center;margin-bottom:18px"><img src="{APP_URL}/wvedtalk-logo.png" alt="WVEdTalk News Desk" width="150" style="width:150px;height:auto;display:inline-block"/></div>'
+        f'<div style="text-align:center;margin-bottom:18px"><img src="{_site_base()}/wvedtalk-logo.png" alt="WVEdTalk News Desk" width="150" style="width:150px;height:auto;display:inline-block"/></div>'
         '<div style="font-family:Georgia,serif;font-size:24px;font-weight:bold;color:#16305e">'
         'WVEdTalk News Desk</div>'
         f'<div style="font-family:Arial,sans-serif;font-size:12px;letter-spacing:.14em;'
@@ -401,7 +410,7 @@ async def _send_to_lists(briefing, admin: List[str], sub_emails: List[str], *,
 
     web_url = await _web_url(briefing)
     for email in sub_emails:
-        unsub = f"{APP_URL}/unsubscribe?email={quote(email)}&t={make_unsub_token(email)}"
+        unsub = f"{_site_base()}/unsubscribe?email={quote(email)}&t={make_unsub_token(email)}"
         try:
             await _send_email(
                 to=email, subject=subject,
@@ -458,7 +467,7 @@ async def send_test_digest(briefing, email: str) -> Optional[str]:
     email = (email or "").strip()
     await _resolve_base()
     web_url = await _web_url(briefing)
-    unsub = f"{APP_URL}/unsubscribe?email={quote(email)}&t={make_unsub_token(email)}"
+    unsub = f"{_site_base()}/unsubscribe?email={quote(email)}&t={make_unsub_token(email)}"
     try:
         await _send_email(
             to=email,
@@ -554,7 +563,7 @@ def _episode_html(episode) -> str:
     return (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
         'style="max-width:640px;margin:0 auto;background:#fbfaf5"><tr><td style="padding:28px 24px">'
-        f'<div style="text-align:center;margin-bottom:18px"><img src="{APP_URL}/wvedtalk-logo.png" alt="WVEdTalk News Desk" width="150" style="width:150px;height:auto;display:inline-block"/></div>'
+        f'<div style="text-align:center;margin-bottom:18px"><img src="{_site_base()}/wvedtalk-logo.png" alt="WVEdTalk News Desk" width="150" style="width:150px;height:auto;display:inline-block"/></div>'
         '<div style="font-family:Georgia,serif;font-size:24px;font-weight:bold;color:#16305e">'
         'WVEdTalk — Weekly Episode Script</div>'
         f'<div style="font-family:Arial,sans-serif;font-size:12px;letter-spacing:.14em;'
@@ -669,7 +678,7 @@ def _thanks_html(name: str, url: str) -> str:
     return (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
         'style="max-width:560px;margin:0 auto;background:#fbfaf5"><tr><td style="padding:28px 24px">'
-        f'<div style="text-align:center;margin-bottom:18px"><img src="{APP_URL}/wvedtalk-logo.png" '
+        f'<div style="text-align:center;margin-bottom:18px"><img src="{_site_base()}/wvedtalk-logo.png" '
         'alt="WVEdTalk News Desk" width="150" style="width:150px;height:auto;display:inline-block"/></div>'
         '<div style="font-family:Georgia,serif;font-size:20px;font-weight:bold;color:#16305e">Thank you!</div>'
         f'<p style="font-family:Arial,sans-serif;font-size:15px;color:#222;margin-top:14px;line-height:1.6">'
@@ -712,7 +721,7 @@ async def send_submission_rejection(*, name: str, email: str, url: str) -> int:
     html = (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" '
         'style="max-width:560px;margin:0 auto;background:#fbfaf5"><tr><td style="padding:28px 24px">'
-        f'<div style="text-align:center;margin-bottom:18px"><img src="{APP_URL}/wvedtalk-logo.png" '
+        f'<div style="text-align:center;margin-bottom:18px"><img src="{_site_base()}/wvedtalk-logo.png" '
         'alt="WVEdTalk News Desk" width="150" style="width:150px;height:auto;display:inline-block"/></div>'
         '<div style="font-family:Georgia,serif;font-size:20px;font-weight:bold;color:#16305e">Thanks for the tip</div>'
         f'<p style="font-family:Arial,sans-serif;font-size:15px;color:#222;margin-top:14px;line-height:1.6">'

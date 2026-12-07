@@ -262,3 +262,46 @@ def test_subscriber_email_matches_website_content(monkeypatch):
     assert 'href="https://example.com/a"' in html
     assert 'href="https://example.org/b"' not in html
     email_digest._assert_safe_email("subject", html)
+
+
+def _briefing():
+    return Briefing(date="2026-10-28", stories=[Story(section="big_three", headline="H", what_happened="W", why_it_matters="M")])
+
+
+def test_logo_and_unsubscribe_use_public_site_dashboard_links_keep_desk_url(monkeypatch):
+    """With a tailnet desk URL and a public site URL, recipients' links must not point at the tailnet."""
+    import asyncio
+
+    monkeypatch.setattr(email_digest, "APP_URL", "https://desk.tail1234.ts.net")
+    monkeypatch.setattr(email_digest, "SITE_BASE", "https://wvedtalk.com")
+
+    async def noop():
+        return None
+
+    async def web_url(_b):
+        return "https://wvedtalk.com/daily/2026-10-28"
+
+    sent = {}
+
+    async def capture(*, to, subject, html):
+        sent["html"] = html
+
+    monkeypatch.setattr(email_digest, "_resolve_base", noop)
+    monkeypatch.setattr(email_digest, "_web_url", web_url)
+    monkeypatch.setattr(email_digest, "_send_email", capture)
+    assert asyncio.new_event_loop().run_until_complete(email_digest.send_test_digest(_briefing(), "a@example.com")) is None
+    html = sent["html"]
+    assert 'src="https://wvedtalk.com/wvedtalk-logo.png"' in html
+    assert 'href="https://wvedtalk.com/unsubscribe?email=a%40example.com&t=' in html
+    assert "ts.net" not in html  # subscriber emails never expose the private desk address
+    admin = email_digest._delivery_alert_html(type("R", (), {
+        "admin_sent": 0, "admin_failed": 0, "sub_sent": 0, "sub_failed": 0, "failures": [], "date": "d",
+        "skipped": 0, "undeliverable": [],
+    })())
+    assert 'href="https://desk.tail1234.ts.net/settings"' in admin
+
+
+def test_without_site_url_everything_falls_back_to_the_desk_url(monkeypatch):
+    monkeypatch.setattr(email_digest, "APP_URL", "https://desk.example.com")
+    monkeypatch.setattr(email_digest, "SITE_BASE", "")
+    assert email_digest._site_base() == "https://desk.example.com"

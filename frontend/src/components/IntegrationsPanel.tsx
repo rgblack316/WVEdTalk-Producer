@@ -218,8 +218,8 @@ export default function IntegrationsPanel() {
       </Section>
 
       <Section icon={<Mail className="size-4 text-primary" />} title="Email — Resend (default)">
-        <Field label="Public site URL (used for links & logo in emails — must be https)">
-          <Input value={String(form.public_url ?? "")} onChange={(e) => set("public_url", e.target.value)} placeholder="https://your-tunnel-domain" data-testid="public-url-input" />
+        <Field label="Desk URL (dashboard links in emails — must be https; a Tailscale address works)">
+          <Input value={String(form.public_url ?? "")} onChange={(e) => set("public_url", e.target.value)} placeholder="https://desk.your-tailnet.ts.net" data-testid="public-url-input" />
         </Field>
         <Field label="From address">
           <Input value={String(form.email_from ?? "")} onChange={(e) => set("email_from", e.target.value)} data-testid="email-from-input" />
@@ -275,7 +275,7 @@ export default function IntegrationsPanel() {
           Each daily briefing is published to your website. After a successful run the desk triggers a website
           rebuild, waits for the new page to go live, then sends the digest emails with a link to it.
         </p>
-        <Field label="Website URL (must be https)">
+        <Field label="Website URL (must be https; also used for the logo and unsubscribe link in emails)">
           <Input value={String(form.site_url ?? "")} onChange={(e) => set("site_url", e.target.value)} placeholder="https://wvedtalk.com" data-testid="site-url-input" />
         </Field>
         <Field label="Website deploy hook URL">
