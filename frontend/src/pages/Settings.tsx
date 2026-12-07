@@ -7,6 +7,7 @@ import IntegrationsPanel from "@/components/IntegrationsPanel";
 import SelfUpdatePanel from "@/components/SelfUpdatePanel";
 import BackupsPanel from "@/components/BackupsPanel";
 import SitePublishPanel from "@/components/SitePublishPanel";
+import IntakeQueuePanel from "@/components/IntakeQueuePanel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -465,6 +466,7 @@ export default function Settings() {
         <IntegrationsPanel />
         <BackupsPanel />
         <SitePublishPanel />
+        <IntakeQueuePanel />
         <SelfUpdatePanel />
         <p className="mt-2 text-sm text-muted-foreground">
           Manage who receives the morning email digest and which topics or counties the desk should
